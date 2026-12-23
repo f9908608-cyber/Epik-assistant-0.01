@@ -1,6 +1,8 @@
 
+
 import streamlit as st
 from PIL import Image
+from google import genai
 
 st.set_page_config(
     page_title="NEXORA AI",
@@ -11,46 +13,66 @@ st.set_page_config(
 st.title("🧠 NEXORA AI")
 st.subheader("Visual Memory & Voice Assistant")
 
-st.write(
-    "Upload images, organize information "
-    "and build your personal AI library."
-)
+st.write("Upload an image and let your AI read it.")
 
-st.divider()
+try:
+    api_key = st.secrets["GEMINI_API_KEY"]
+    client = genai.Client(api_key=api_key)
+except Exception:
+    client = None
 
-st.header("📸 Image Reader")
-
-uploaded_file = st.file_uploader(
-    "Upload a textbook page or image",
+uploaded = st.file_uploader(
+    "Upload a textbook page",
     type=["png", "jpg", "jpeg"]
 )
 
-if uploaded_file:
-    image = Image.open(uploaded_file)
+if uploaded:
+    image = Image.open(uploaded).convert("RGB")
+    st.image(image, use_container_width=True)
 
-    st.image(
-        image,
-        caption="Your uploaded image",
-        use_container_width=True
+    if st.button("Read Image with AI"):
+        if client is None:
+            st.error("Gemini API key is not configured.")
+        else:
+            with st.spinner("NEXORA AI is reading..."):
+                try:
+                    response = client.models.generate_content(
+                        model="gemini-3.8-flash",
+                        contents=[
+                            "Read this image carefully. "
+                            "Extract all visible text. "
+                            "Preserve headings and paragraphs. "
+                            "Explain unclear parts separately.",
+                            image
+                        ]
+                    )
+
+                    st.session_state["last_text"] = response.text
+                    st.success("Reading completed!")
+
+                except Exception as e:
+                    st.error(f"AI error: {e}")
+
+if "last_text" in st.session_state:
+    st.subheader("📖 Extracted Information")
+
+    st.text_area(
+        "Your extracted text",
+        value=st.session_state["last_text"],
+        height=350
     )
 
-    st.success("Image uploaded successfully!")
-
-    st.info(
-        "Image recognition and permanent storage "
-        "will be connected in the next development stage."
+    st.download_button(
+        "Download extracted text",
+        data=st.session_state["last_text"],
+        file_name="nexora_notes.txt"
     )
 
 st.divider()
+st.subheader("🎙️ Voice Library")
+st.info("Voice profiles will be added in a later version.")
 
-st.header("🎙️ Voice Library")
+st.subheader("📚 Knowledge Library")
+st.info("Permanent information storage will be added next.")
 
-st.write("Your saved voice profiles will appear here.")
-
-st.divider()
-
-st.header("📚 My Knowledge Library")
-
-st.write("Your saved documents will appear here.")
-
-st.caption("NEXORA AI | Version 0.1")
+st.caption("NEXORA AI | Version 0.2")
