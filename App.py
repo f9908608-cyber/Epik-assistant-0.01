@@ -1,5 +1,7 @@
 
+import json
 import streamlit as st
+import streamlit.components.v1 as components
 from supabase import create_client
 from PIL import Image
 from google import genai
@@ -214,44 +216,196 @@ try:
 except Exception as e:
     st.error(f"Could not load your library: {e}")
 
+# NEXORA AI Voice Studio
 st.divider()
-
-# Voice library
-st.subheader("🎙️ Voice Library")
+st.subheader("🎙️ NEXORA AI Voice Studio")
 
 voice_text = st.text_area(
     "Enter text for NEXORA AI to read",
-    placeholder="Type something here..."
+    placeholder="Type English, Tamil or Hindi text here...",
+    height=150,
+    key="voice_text"
 )
 
-voice_speed = st.selectbox(
-    "Voice speed",
-    ["Slow", "Normal", "Fast"]
+# Safely pass text into JavaScript
+safe_text = json.dumps(voice_text).replace("<", "\\u003c")
+
+voice_studio_html = """
+<div style="font-family:Arial,sans-serif;color:inherit;">
+  <label for="language">🌍 Language</label>
+  <select id="language" style="width:100%;padding:10px;margin:6px 0 14px;">
+    <option value="default">Device default</option>
+    <option value="en">English</option>
+    <option value="ta">Tamil</option>
+    <option value="hi">Hindi</option>
+  </select>
+
+  <label for="gender">🎤 Voice preference</label>
+  <select id="gender" style="width:100%;padding:10px;margin:6px 0 14px;">
+    <option value="any">Any available voice</option>
+    <option value="female">Female (if identifiable)</option>
+    <option value="male">Male (if identifiable)</option>
+  </select>
+
+  <label for="voice">🗣️ Available voices</label>
+  <select id="voice" style="width:100%;padding:10px;margin:6px 0 14px;">
+    <option value="">Loading voices...</option>
+  </select>
+
+  <label for="speed">⚡ Speaking speed: <span id="speedValue">1.0</span></label>
+  <input id="speed" type="range" min="0.5" max="2" step="0.1"
+         value="1" style="width:100%;margin:8px 0 14px;">
+
+  <label for="pitch">🎵 Voice pitch: <span id="pitchValue">1.0</span></label>
+  <input id="pitch" type="range" min="0.5" max="2" step="0.1"
+         value="1" style="width:100%;margin:8px 0 18px;">
+
+  <div style="display:flex;gap:10px;">
+    <button id="speak" style="padding:11px 18px;cursor:pointer;">
+      🔊 Speak
+    </button>
+    <button id="stop" style="padding:11px 18px;cursor:pointer;">
+      ■ Stop
+    </button>
+  </div>
+
+  <p id="status" aria-live="polite" style="margin-top:12px;">
+    Ready to speak.
+  </p>
+</div>
+
+<script>
+(function() {
+    const text = __VOICE_TEXT__;
+    const synth = window.speechSynthesis;
+
+    const language = document.getElementById("language");
+    const gender = document.getElementById("gender");
+    const voiceSelect = document.getElementById("voice");
+    const speed = document.getElementById("speed");
+    const pitch = document.getElementById("pitch");
+    const status = document.getElementById("status");
+
+    let availableVoices = [];
+
+    function refreshVoices() {
+        availableVoices = synth.getVoices();
+
+        const lang = language.value;
+        const preference = gender.value;
+
+        let matching = availableVoices.filter(v => {
+            return lang === "default" ||
+                v.lang.toLowerCase().startsWith(lang);
+        });
+
+        if (preference !== "any") {
+            const filtered = matching.filter(v => {
+                const name = v.name.toLowerCase();
+                if (preference === "female") {
+                    return /female|woman|zira|samantha|karen|susan|heera|veena|lekha/.test(name);
+                }
+                return /male|man|david|mark|daniel|ravi|hemant/.test(name);
+            });
+
+            if (filtered.length > 0) {
+                matching = filtered;
+            }
+        }
+
+        voiceSelect.innerHTML = "";
+
+        if (matching.length === 0) {
+            const option = document.createElement("option");
+            option.textContent = "No matching voice found";
+            option.value = "";
+            voiceSelect.appendChild(option);
+            return;
+        }
+
+        matching.forEach(v => {
+            const option = document.createElement("option");
+            option.value = availableVoices.indexOf(v);
+            option.textContent = v.name + " (" + v.lang + ")";
+            voiceSelect.appendChild(option);
+        });
+    }
+
+    speed.addEventListener("input", () => {
+        document.getElementById("speedValue").textContent = speed.value;
+    });
+
+    pitch.addEventListener("input", () => {
+        document.getElementById("pitchValue").textContent = pitch.value;
+    });
+
+    language.addEventListener("change", refreshVoices);
+    gender.addEventListener("change", refreshVoices);
+
+    if ("onvoiceschanged" in synth) {
+        synth.onvoiceschanged = refreshVoices;
+    }
+
+    refreshVoices();
+
+    document.getElementById("speak").addEventListener("click", () => {
+        if (!text.trim()) {
+            status.textContent = "Please enter some text first.";
+            return;
+        }
+
+        if (!("speechSynthesis" in window)) {
+            status.textContent = "Speech is not supported by this browser.";
+            return;
+        }
+
+        synth.cancel();
+
+        const utterance = new SpeechSynthesisUtterance(text);
+        const selectedLanguage = language.value;
+
+        if (selectedLanguage !== "default") {
+            utterance.lang = selectedLanguage;
+        }
+
+        utterance.rate = Number(speed.value);
+        utterance.pitch = Number(pitch.value);
+
+        const selectedVoice = availableVoices[
+            Number(voiceSelect.value)
+        ];
+
+        if (selectedVoice) {
+            utterance.voice = selectedVoice;
+            utterance.lang = selectedVoice.lang;
+        }
+
+        utterance.onstart = () => {
+            status.textContent = "NEXORA AI is speaking...";
+        };
+
+        utterance.onend = () => {
+            status.textContent = "Finished speaking.";
+        };
+
+        utterance.onerror = (event) => {
+            status.textContent = "Speech error: " + event.error;
+        };
+
+        synth.speak(utterance);
+    });
+
+    document.getElementById("stop").addEventListener("click", () => {
+        synth.cancel();
+        status.textContent = "Speech stopped.";
+    });
+})();
+</script>
+"""
+
+components.html(
+    voice_studio_html.replace("__VOICE_TEXT__", safe_text),
+    height=440
 )
 
-if st.button("🔊 Read Aloud"):
-    if voice_text.strip():
-        import streamlit.components.v1 as components
-
-        speed = {
-            "Slow": 0.75,
-            "Normal": 1.0,
-            "Fast": 1.25
-        }[voice_speed]
-
-        components.html(
-            f"""
-            <script>
-            const text = {voice_text!r};
-            const speech = new SpeechSynthesisUtterance(text);
-            speech.rate = {speed};
-            window.speechSynthesis.cancel();
-            window.speechSynthesis.speak(speech);
-            </script>
-            """,
-            height=50
-        )
-    else:
-        st.warning("Please enter some text first.")
-
-st.caption("NEXORA AI | Version 0.3")
+st.caption("NEXORA AI | Version 0.4")
