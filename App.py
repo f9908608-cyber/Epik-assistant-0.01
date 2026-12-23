@@ -13,24 +13,35 @@ st.set_page_config(
 st.title("🧠 NEXORA AI")
 st.subheader("Visual Memory & Voice Assistant")
 
-# Connect to Gemini
+# Gemini connection
+gemini = None
+
 try:
     gemini = genai.Client(
         api_key=st.secrets["GEMINI_API_KEY"]
     )
-except Exception:
-    gemini = None
+except Exception as e:
+    st.error(f"Gemini connection error: {e}")
 
-# Connect to Supabase
+# Supabase connection
+supabase = None
+
 try:
     supabase = create_client(
         st.secrets["SUPABASE_URL"],
         st.secrets["SUPABASE_KEY"]
     )
-except Exception:
-    supabase = None
+except Exception as e:
+    st.error(f"Supabase connection error: {e}")
 
-# Login system
+if supabase is None:
+    st.error(
+        "Supabase connection is not configured. "
+        "Please check your Streamlit Secrets."
+    )
+    st.stop()
+
+# Login session
 if "access_token" not in st.session_state:
     st.session_state.access_token = None
 
@@ -40,10 +51,7 @@ if "refresh_token" not in st.session_state:
 if "user_id" not in st.session_state:
     st.session_state.user_id = None
 
-if supabase is None:
-    st.error("Supabase connection is not configured.")
-    st.stop()
-
+# Login screen
 if not st.session_state.access_token:
 
     st.subheader("🔐 NEXORA AI Login")
@@ -77,7 +85,7 @@ if not st.session_state.access_token:
         except Exception as e:
             st.error(f"Login failed: {e}")
 
-    st.info("Log in using your existing Supabase account.")
+    st.info("Use your existing Supabase email and password.")
     st.stop()
 
 # Restore authenticated session
@@ -86,15 +94,17 @@ try:
         st.session_state.access_token,
         st.session_state.refresh_token
     )
-except Exception:
+except Exception as e:
     st.session_state.access_token = None
     st.session_state.refresh_token = None
     st.session_state.user_id = None
-    st.warning("Your session expired. Please log in again.")
+
+    st.warning(f"Session expired. Please log in again. {e}")
     st.rerun()
 
 st.success("You are logged in!")
 
+# Logout
 if st.button("Logout"):
     try:
         supabase.auth.sign_out()
@@ -141,9 +151,9 @@ if uploaded:
                     st.success("Reading completed!")
 
                 except Exception as e:
-                    st.error(f"AI error: {e}")
+                    st.error(f"AI reading error: {e}")
 
-# Save extracted information
+# Extracted information
 if st.session_state.get("last_text"):
 
     st.subheader("📖 Extracted Information")
@@ -169,7 +179,7 @@ if st.session_state.get("last_text"):
                 "user_id": st.session_state.user_id
             }).execute()
 
-            st.success("Your note has been saved permanently!")
+            st.success("Your note has been saved!")
 
         except Exception as e:
             st.error(f"Could not save note: {e}")
@@ -205,9 +215,9 @@ except Exception as e:
     st.error(f"Could not load your library: {e}")
 
 st.divider()
+
+# Voice library
 st.subheader("🎙️ Voice Library")
 st.info("Voice profiles will be added in a later upgrade.")
 
 st.caption("NEXORA AI | Version 0.3")
-
-
