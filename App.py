@@ -218,6 +218,40 @@ st.divider()
 
 # Voice library
 st.subheader("🎙️ Voice Library")
-st.info("Voice profiles will be added in a later upgrade.")
+
+voice_text = st.text_area(
+    "Enter text for NEXORA AI to read",
+    placeholder="Type something here..."
+)
+
+voice_speed = st.selectbox(
+    "Voice speed",
+    ["Slow", "Normal", "Fast"]
+)
+
+if st.button("🔊 Read Aloud"):
+    if voice_text.strip():
+        import streamlit.components.v1 as components
+
+        speed = {
+            "Slow": 0.75,
+            "Normal": 1.0,
+            "Fast": 1.25
+        }[voice_speed]
+
+        components.html(
+            f"""
+            <script>
+            const text = {voice_text!r};
+            const speech = new SpeechSynthesisUtterance(text);
+            speech.rate = {speed};
+            window.speechSynthesis.cancel();
+            window.speechSynthesis.speak(speech);
+            </script>
+            """,
+            height=50
+        )
+    else:
+        st.warning("Please enter some text first.")
 
 st.caption("NEXORA AI | Version 0.3")
